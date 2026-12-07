@@ -1,0 +1,166 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1" />
+  <meta name="robots" content="noindex, nofollow" />
+  <title>Sidewalk Empire: Admin</title>
+  <link rel="icon" type="image/png" href="../assets/app-icon.png" />
+  <link rel="stylesheet" href="../styles.css" />
+  <style>
+    /* The admin page (2026-12-07): each player's setup steps, read from the server's
+       /v1/admin/setup with the admin token. The token stays in this browser. */
+    body { padding: 32px 24px 64px; }
+    .admin { max-width: 1400px; margin: 0 auto; }
+    .admin h1 { font-size: 28px; margin-bottom: 4px; }
+    .admin .sub { color: var(--ink-mute); margin: 0 0 24px; font-size: 14px; }
+    .bar { display: flex; gap: 12px; align-items: center; flex-wrap: wrap; margin-bottom: 20px; }
+    .bar input[type=password] {
+      background: var(--glass); border: 1px solid var(--glass-edge); color: var(--ink);
+      border-radius: 12px; padding: 10px 14px; font: inherit; width: 280px;
+    }
+    .bar button {
+      background: var(--ember); color: var(--ember-ink); border: 0; border-radius: 12px;
+      padding: 10px 16px; font: inherit; font-weight: 600; cursor: pointer;
+    }
+    .bar label { color: var(--ink-soft); font-size: 14px; display: flex; gap: 6px; align-items: center; }
+    .status { color: var(--ink-mute); font-size: 14px; }
+    .status.error { color: var(--rival); }
+    .table-wrap { overflow-x: auto; border: 1px solid var(--line); border-radius: 16px; background: var(--ground-2); }
+    table { border-collapse: collapse; width: 100%; font-size: 14px; }
+    th, td { padding: 10px 12px; text-align: center; border-bottom: 1px solid var(--line); white-space: nowrap; }
+    th { color: var(--ink); font-weight: 600; position: sticky; top: 0; background: var(--ground-2); }
+    th.left, td.left { text-align: left; }
+    tr.totals td { color: var(--ink); font-weight: 600; background: rgba(255,255,255,0.03); }
+    td.player { color: var(--ink); }
+    td.muted, .muted { color: var(--ink-mute); }
+    .test { font-size: 11px; color: var(--ink-mute); border: 1px solid var(--line); border-radius: 6px; padding: 1px 5px; margin-left: 6px; }
+    .dot { display: inline-block; width: 10px; height: 10px; border-radius: 50%; background: var(--heat-4); }
+    .done { color: var(--you); font-weight: 700; }
+    .none { color: var(--ink-mute); opacity: 0.5; }
+    .legend { display: flex; gap: 18px; font-size: 13px; color: var(--ink-mute); margin-top: 12px; align-items: center; }
+    .legend span { display: inline-flex; gap: 6px; align-items: center; }
+  </style>
+</head>
+<body>
+  <div class="admin">
+    <h1>Setup steps</h1>
+    <p class="sub">Each player's setup, from the last report their phone sent.</p>
+
+    <form class="bar" id="tokenForm">
+      <input type="password" id="token" placeholder="Admin token" autocomplete="off" />
+      <button type="submit">Load</button>
+      <label><input type="checkbox" id="showTest" /> Test players</label>
+      <span class="status" id="status"></span>
+    </form>
+
+    <div class="table-wrap"><table id="table" hidden></table></div>
+    <div class="legend">
+      <span><i class="dot"></i> Open, a dot on their card</span>
+      <span><b class="done">✓</b> Done</span>
+      <span><b class="none">–</b> Not on their card</span>
+    </div>
+  </div>
+
+  <script>
+    const SERVER = new URLSearchParams(location.search).get("server")
+      || "https://reverdure-server-production.up.railway.app";
+    const LABELS = {
+      signIn: "Sign in", location: "Location", motion: "Motion", health: "Health",
+      heartRate: "Heart rate", notifications: "Notifications", watchApp: "Watch app",
+      walkDetection: "Walk detection", nearby: "Nearby", name: "Name",
+    };
+    // The fact each step reads, shown on hover.
+    const FACT = {
+      signIn: "account", location: "location", motion: "motion", health: "health",
+      heartRate: "heart rate", notifications: "notifications", watchApp: "watch",
+      walkDetection: "walk detection", nearby: "nearby", name: "name",
+    };
+    const $ = (id) => document.getElementById(id);
+    let data = null;
+
+    function when(iso) {
+      if (!iso) return "";
+      const d = new Date(iso);
+      return d.toLocaleDateString(undefined, { month: "short", day: "numeric" })
+        + " " + d.toLocaleTimeString(undefined, { hour: "numeric", minute: "2-digit" });
+    }
+
+    function cell(state, title) {
+      const td = document.createElement("td");
+      td.title = title || "";
+      if (state === "open") td.innerHTML = '<i class="dot"></i>';
+      else if (state === "done") td.innerHTML = '<b class="done">✓</b>';
+      else td.innerHTML = '<b class="none">–</b>';
+      return td;
+    }
+
+    function render() {
+      if (!data) return;
+      const showTest = $("showTest").checked;
+      const players = data.players.filter((p) => showTest || !p.isTest);
+      const reported = players.filter((p) => p.steps);
+      const table = $("table");
+      table.replaceChildren();
+
+      const head = table.insertRow();
+      for (const [text, left] of [["Player", true], ["Joined", true], ["Last report", true], ["Build", true]]) {
+        const th = document.createElement("th"); th.textContent = text; if (left) th.className = "left"; head.append(th);
+      }
+      for (const s of data.steps) { const th = document.createElement("th"); th.textContent = LABELS[s] || s; head.append(th); }
+
+      const totals = table.insertRow(); totals.className = "totals";
+      totals.insertCell().textContent = `${players.length} players`;
+      totals.cells[0].className = "left";
+      const t2 = totals.insertCell(); t2.className = "left muted"; t2.colSpan = 3;
+      t2.textContent = `${reported.length} reported · done / open`;
+      for (const s of data.steps) {
+        const done = reported.filter((p) => p.steps[s] === "done").length;
+        const open = reported.filter((p) => p.steps[s] === "open").length;
+        totals.insertCell().textContent = `${done} / ${open}`;
+      }
+
+      for (const p of players) {
+        const row = table.insertRow();
+        const name = row.insertCell(); name.className = "left player"; name.textContent = p.displayName;
+        if (p.isTest) { const b = document.createElement("span"); b.className = "test"; b.textContent = "TEST"; name.append(b); }
+        const j = row.insertCell(); j.className = "left muted"; j.textContent = when(p.joinedAt);
+        const r = row.insertCell(); r.className = "left muted"; r.textContent = p.reportedAt ? when(p.reportedAt) : "Never";
+        const v = row.insertCell(); v.className = "left muted"; v.textContent = p.clientVersion || "";
+        for (const s of data.steps) {
+          if (!p.steps) { const td = row.insertCell(); td.className = "muted"; continue; }
+          row.append(cell(p.steps[s], `${FACT[s]}: ${(p.facts || {})[FACT[s]] ?? "?"}`));
+        }
+      }
+      table.hidden = false;
+    }
+
+    async function load() {
+      const token = localStorage.getItem("adminToken");
+      if (!token) { $("status").textContent = ""; return; }
+      $("status").className = "status"; $("status").textContent = "Loading…";
+      try {
+        const r = await fetch(`${SERVER}/v1/admin/setup`, { headers: { "X-Admin-Token": token } });
+        if (r.status === 401) throw new Error("Wrong token");
+        if (!r.ok) throw new Error(`Server said ${r.status}`);
+        data = (await r.json()).data;
+        $("status").textContent = `Updated ${when(new Date().toISOString())}`;
+        render();
+      } catch (e) {
+        $("status").className = "status error"; $("status").textContent = e.message;
+      }
+    }
+
+    $("tokenForm").addEventListener("submit", (e) => {
+      e.preventDefault();
+      const t = $("token").value.trim();
+      if (t) localStorage.setItem("adminToken", t);
+      $("token").value = "";
+      load();
+    });
+    $("showTest").addEventListener("change", render);
+    if (localStorage.getItem("adminToken")) $("token").placeholder = "Admin token (saved)";
+    load();
+  </script>
+</body>
+</html>
