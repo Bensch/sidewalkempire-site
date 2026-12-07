@@ -3,7 +3,9 @@
 Static landing page for **Sidewalk Empire** (the iOS + Apple Watch game; White Hot
 until 2026-11-26). Plain HTML/CSS, no build step. Lives in its own public repo so
 the game's source stays private. Served by GitHub Pages at
-`https://sidewalkempire.yourstrategy.co` (`whitehot.yourstrategy.co` until 2026-11-26; the older addresses are gone).
+`https://sidewalkempire.net` (from 2026-12-07). `sidewalkempire.yourstrategy.co` redirects
+here from the `Bensch/sidewalkempire-redirect` repo, keeping the path; a Pages site has one
+address, so the old one lives there.
 
 ## Files
 
