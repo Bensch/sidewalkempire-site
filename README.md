@@ -12,6 +12,8 @@ address, so the old one lives there.
 | Path | What |
 |---|---|
 | `index.html` | The page |
+| `privacy/index.html` | The privacy policy, linked from the app and App Store Connect |
+| `support/index.html` | Help and contact, linked from the app and App Store Connect |
 | `styles.css` | All styling (mobile-first) — the game's own look: the dark map's ground, the heat ramp, the play button's ember, Liquid Glass panels |
 | `assets/territory.jpg` | Hero and closing backdrop: territory baked by the game's own map code |
 | `assets/screenshot.jpg` | In-phone gameplay screenshot shown in the hero |
